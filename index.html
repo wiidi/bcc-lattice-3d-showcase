@@ -1,0 +1,1916 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BCC 抗冲击 3D 模型库与双窗实时对比（局域网共享）</title>
+<script type="module" src="./lib/model-viewer.min.js"></script>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --surface: #ffffff;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --primary: #2563eb;
+    --primary-hover: #1d4ed8;
+    --soft: #eff6ff;
+    --amber-bg: #fffbeb;
+    --amber-ink: #b45309;
+    --radius: 14px;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    line-height: 1.5;
+  }
+
+  .wrap {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 18px 16px 56px;
+  }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  header h1 {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  header p {
+    margin: 3px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .mode-switch {
+    display: inline-flex;
+    flex-wrap: wrap;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 3px;
+  }
+
+  .mode-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 7px 14px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .mode-btn.active {
+    background: var(--primary);
+    color: #fff;
+  }
+
+  /* Main Stage Card */
+  .stage-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05);
+    margin-bottom: 24px;
+  }
+
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: #fafbfd;
+  }
+
+  .quick-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .toolbar-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-right: 2px;
+  }
+
+  .chip {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.14s ease;
+  }
+
+  .chip:hover { border-color: #94a3b8; }
+  .chip.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+  }
+
+  .cam-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .ctrl-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--ink);
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .ctrl-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .ctrl-btn.on {
+    background: var(--soft);
+    border-color: var(--primary);
+    color: var(--primary);
+  }
+
+  /* Viewports */
+  .viewports {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    background: var(--border);
+    gap: 1px;
+  }
+
+  .viewports.single {
+    grid-template-columns: 1fr;
+  }
+
+  .viewports.single .pane-right {
+    display: none;
+  }
+
+  @media (max-width: 780px) {
+    .viewports { grid-template-columns: 1fr; }
+  }
+
+  .pane {
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pane-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: #fcfdff;
+  }
+
+  .pane-tag {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--soft);
+    color: var(--primary);
+    white-space: nowrap;
+  }
+
+  .pane-tag.cmp {
+    background: var(--amber-bg);
+    color: var(--amber-ink);
+  }
+
+  .pane-select {
+    flex: 1;
+    min-width: 0;
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 8px;
+    cursor: pointer;
+  }
+
+  .viewer-box {
+    position: relative;
+    width: 100%;
+    height: 410px;
+    background: radial-gradient(circle at 50% 35%, #ffffff 0%, #e9eef5 100%);
+  }
+
+  .viewports.single .viewer-box {
+    height: 480px;
+  }
+
+  @media (max-width: 640px) {
+    .viewer-box, .viewports.single .viewer-box { height: 310px; }
+  }
+
+  model-viewer {
+    width: 100%;
+    height: 100%;
+    --poster-color: transparent;
+  }
+
+  .code-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: #0f172a;
+    color: #ffffff;
+    flex-shrink: 0;
+  }
+
+  .code-pill.group-b {
+    background: #334155;
+  }
+
+  .code-pill.group-c {
+    background: #0f766e;
+  }
+
+  .code-pill.group-d {
+    background: #c2410c;
+  }
+
+  .code-pill.group-g {
+    background: #4f46e5;
+  }
+
+  /* Gradient 5-Scheme Dedicated Tab */
+  .grad-view {
+    display: none;
+  }
+  .grad-view.active {
+    display: block;
+  }
+
+  .grad-banner {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+  }
+
+  .grad-banner-info h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .grad-banner-info p {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .grad-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+
+  @media (max-width: 820px) {
+    .grad-grid { grid-template-columns: 1fr; }
+  }
+
+  .grad-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+  }
+
+  .grad-card.wide {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+  }
+
+  @media (max-width: 820px) {
+    .grad-card.wide {
+      grid-column: auto;
+      display: flex;
+      flex-direction: column;
+    }
+  }
+
+  .grad-viewer-box {
+    position: relative;
+    width: 100%;
+    height: 350px;
+    background: radial-gradient(circle at 50% 35%, #ffffff 0%, #e9eef5 100%);
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .grad-preview-wrap {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .grad-preview-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+
+  .grad-load-btn {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: rgba(15, 23, 42, 0.82);
+    color: #ffffff;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    padding: 9px 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.25);
+    white-space: nowrap;
+  }
+
+  .grad-unload-btn {
+    position: absolute;
+    right: 10px;
+    top: 10px;
+    z-index: 5;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.92);
+    color: var(--ink);
+    padding: 4px 9px;
+    border-radius: 7px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .mobile-tip {
+    display: none;
+    margin-top: 6px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--soft);
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  @media (max-width: 820px), (pointer: coarse) {
+    .mobile-tip { display: block; }
+  }
+
+  .grad-card.wide .grad-viewer-box {
+    height: 100%;
+    min-height: 360px;
+    border-bottom: none;
+    border-right: 1px solid var(--border);
+  }
+
+  @media (max-width: 820px) {
+    .grad-viewer-box, .grad-card.wide .grad-viewer-box {
+      height: 300px;
+      min-height: 300px;
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
+  }
+
+  .grad-card-body {
+    padding: 14px 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    flex: 1;
+  }
+
+  .grad-meta-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .grad-tag {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: #f1f5f9;
+    color: #334155;
+  }
+
+  .grad-summary-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+  }
+
+  .grad-summary-head {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: #fafbfd;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .grad-summary-head h3 {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 700;
+  }
+
+  .grad-summary-head span {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .vp-code {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 15px;
+    font-weight: 800;
+    background: rgba(15, 23, 42, 0.88);
+    color: #ffffff;
+    padding: 4px 10px;
+    border-radius: 8px;
+    pointer-events: none;
+    z-index: 4;
+    letter-spacing: 0.03em;
+  }
+
+  .scale-badge {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.9);
+    border: 1px solid var(--border);
+    padding: 3px 8px;
+    border-radius: 6px;
+    color: var(--ink);
+    pointer-events: none;
+  }
+
+  .pane-foot {
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  /* Live Compare Diff Table */
+  .diff-wrap {
+    border-top: 1px solid var(--border);
+    background: #fafbfd;
+    padding: 12px 14px;
+    overflow-x: auto;
+  }
+
+  .diff-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+
+  .diff-table th, .diff-table td {
+    padding: 7px 10px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  .diff-table th {
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 12px;
+  }
+
+  .diff-table td strong { color: var(--ink); }
+  .diff-delta {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--primary);
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 11px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    transition: all 0.14s ease;
+  }
+
+  .btn:hover { border-color: #94a3b8; }
+  .btn.primary {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+  }
+  .btn.primary:hover { background: var(--primary-hover); }
+
+  /* Sections & Cards */
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 26px 0 12px;
+  }
+
+  .section-head h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .section-head span {
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  @media (max-width: 980px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (max-width: 640px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .card.in-left { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12); }
+  .card.in-right { border-color: #d97706; box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.12); }
+
+  .thumb {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    background: #eef2f6;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    overflow: hidden;
+  }
+
+  .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+
+  .card-body {
+    padding: 12px 14px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    flex: 1;
+  }
+
+  .card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .card-head h3 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--soft);
+    color: var(--primary);
+    white-space: nowrap;
+  }
+
+  .badge.scale {
+    background: var(--amber-bg);
+    color: var(--amber-ink);
+  }
+
+  .card-desc {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .specs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px 8px;
+    padding: 7px 0;
+    border-top: 1px dashed var(--border);
+    border-bottom: 1px dashed var(--border);
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .specs strong { color: var(--ink); }
+
+  .card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: auto;
+    padding-top: 2px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>BCC 抗冲击 3D 模型库 · 双窗实时对比</h1>
+      <p>默认左侧锁定「方案 1（1× 基准）」，右侧一键切换 2× / 4× 缩放组或方案 2–4；支持 1:1 真实比例与双窗同步旋转</p>
+    </div>
+    <div class="mode-switch">
+      <button class="mode-btn active" id="modeCompare">双窗并排对比</button>
+      <button class="mode-btn" id="modeSingle">单窗大图查看</button>
+      <button class="mode-btn" id="modeGradient">BCC 梯度扩展 (3层 · G1–G6)</button>
+    </div>
+  </header>
+
+  <div id="standardView">
+  <section class="stage-card">
+    <div class="toolbar">
+      <div class="quick-group" id="quickCompareBar">
+        <span class="toolbar-label">与方案 1 快速对比：</span>
+      </div>
+      <div class="cam-controls">
+        <button class="ctrl-btn" data-orbit="38deg 62deg">立体</button>
+        <button class="ctrl-btn" data-orbit="0deg 0deg">俯视(空隙)</button>
+        <button class="ctrl-btn" data-orbit="0deg 90deg">正视(高度)</button>
+        <button class="ctrl-btn" data-orbit="90deg 90deg">侧视</button>
+        <button class="ctrl-btn on" id="trueScaleBtn" title="两窗使用相同绝对镜头距离，直观看出 1× / 2× / 4× 真实大小差异">1:1 真实比例</button>
+        <button class="ctrl-btn on" id="syncCamBtn" title="拖动任意一侧旋转缩放，另一侧实时同步">视角同步</button>
+        <button class="ctrl-btn" id="spinBtn">自动旋转</button>
+      </div>
+    </div>
+
+    <div class="viewports" id="viewports">
+      <!-- Left Pane (Default: Plan 1 Baseline) -->
+      <div class="pane pane-left">
+        <div class="pane-head">
+          <span class="pane-tag" id="leftTag">左侧基准</span>
+          <select class="pane-select" id="selectLeft"></select>
+        </div>
+        <div class="viewer-box">
+          <div class="vp-code" id="codeL"></div>
+          <model-viewer id="viewerL" camera-controls touch-action="pan-y" shadow-intensity="0.85" exposure="1.0" environment-image="neutral" interaction-prompt="none"></model-viewer>
+          <div class="scale-badge" id="badgeL"></div>
+        </div>
+        <div class="pane-foot">
+          <span id="footDescL"></span>
+          <div style="display:flex;gap:6px;">
+            <a class="btn primary" id="dl3mfL" download>下载 .3MF</a>
+            <a class="btn" id="dlGlbL" download>.GLB</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Pane (Comparison Target) -->
+      <div class="pane pane-right">
+        <div class="pane-head">
+          <span class="pane-tag cmp">右侧对比</span>
+          <select class="pane-select" id="selectRight"></select>
+        </div>
+        <div class="viewer-box">
+          <div class="vp-code" id="codeR"></div>
+          <model-viewer id="viewerR" camera-controls touch-action="pan-y" shadow-intensity="0.85" exposure="1.0" environment-image="neutral" interaction-prompt="none"></model-viewer>
+          <div class="scale-badge" id="badgeR"></div>
+        </div>
+        <div class="pane-foot">
+          <span id="footDescR"></span>
+          <div style="display:flex;gap:6px;">
+            <a class="btn primary" id="dl3mfR" download>下载 .3MF</a>
+            <a class="btn" id="dlGlbR" download>.GLB</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Side-by-side Numeric Diff Table -->
+    <div class="diff-wrap" id="diffWrap">
+      <table class="diff-table">
+        <thead>
+          <tr>
+            <th>对比项</th>
+            <th id="thL">左侧模型</th>
+            <th id="thR">右侧模型</th>
+            <th>直观差异（右 vs 左）</th>
+          </tr>
+        </thead>
+        <tbody id="diffBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="section-head">
+    <h2>C 组（C1–C3）｜推荐实战方案一：1× / 2× / 3× 等差梯度（统一长 68.2 mm · 固定球 Ø5.2）</h2>
+    <span>C1/C2 同 footprint，C3 为 2×2×1 田字格带正中共享节点；最易打印且梯度均匀</span>
+  </div>
+  <div class="grid" id="gridC"></div>
+
+  <div class="section-head">
+    <h2>D 组（D1–D2）｜推荐实战方案二：2× / 4× 大跨度田字格组（统一长 89.2 mm · 固定球 Ø5.2）</h2>
+    <span>保留 4× (42 mm) 格距并扩为 2×2×1 田字格，配套 4×2×1 同长 2× 对照件</span>
+  </div>
+  <div class="grid" id="gridD"></div>
+
+  <div class="section-head">
+    <h2>A 组（A1–A5）｜方案 1 半长基准 vs 2× / 4× 缩放对照组</h2>
+    <span>沟通时直接报编号 A1–A5；基准 A1 长 57.7 mm，A2–A5 为 2× / 4× 同尺段缩放版</span>
+  </div>
+  <div class="grid" id="gridScale"></div>
+
+  <div class="section-head">
+    <h2>B 组（B1–B3）｜其他结构变体对照（原长 120.7 × 47.2 × 15.0 mm）</h2>
+    <span>沟通时直接报编号 B1–B3；对比纯斜杆、三明治夹心板与两端夹持试样</span>
+  </div>
+  <div class="grid" id="gridStruct"></div>
+  </div><!-- /#standardView -->
+
+  <!-- New Dedicated Tab: BCC Gradient Extension 6 3-Layer Schemes (G1-G6) -->
+  <div class="grad-view" id="gradientView">
+    <div class="grad-banner">
+      <div class="grad-banner-info">
+        <h2>BCC 梯度扩展 6 套全 3 层三维方案（G1–G6 · 基于 A1 参数化扩展）</h2>
+        <p>全部统一为 3 层梯度结构，沿用 A1 节点基准（球 Ø5.2 mm / 基准杆 Ø2.2 mm / 底部削平 0.7 mm），覆盖层高、三维跨尺度、三轴异向、三明治、双向渐进与杆径梯度（1.0×→0.8×→0.5×）</p>
+        <div class="mobile-tip">📱 手机省流防闪退模式：默认显示高清 3D 渲染图，点击卡片即可激活可旋转的实时 3D（最多同时保活 2 个 3D 视窗）</div>
+      </div>
+      <div class="cam-controls">
+        <button class="ctrl-btn" data-grad-orbit="32deg 66deg">立体(3/4)</button>
+        <button class="ctrl-btn" data-grad-orbit="0deg 90deg">正视(层高/杆径)</button>
+        <button class="ctrl-btn" data-grad-orbit="90deg 90deg">侧视</button>
+        <button class="ctrl-btn" data-grad-orbit="0deg 0deg">俯视(空隙)</button>
+        <button class="ctrl-btn on" id="gradTrueScaleBtn" title="6 个 3D 窗口使用相同绝对镜头距离，直观对比尺寸与层高差异">1:1 真实比例</button>
+        <button class="ctrl-btn" id="gradSpinBtn">全部旋转</button>
+      </div>
+    </div>
+
+    <div class="grad-grid" id="gradGrid"></div>
+
+    <div class="grad-summary-card">
+      <div class="grad-summary-head">
+        <h3>A1 基准 vs G1–G6（全 3 层）梯度方案工程参数总览</h3>
+        <span>所有模型均为单一闭合实体（Z=0 贴床削平），可直接点击卡片内「与 A1 并排对比」进入双窗 1:1 叠看</span>
+      </div>
+      <div class="diff-wrap" style="border-top:none;background:var(--surface);">
+        <table class="diff-table">
+          <thead>
+            <tr>
+              <th>编号</th>
+              <th>方案类型</th>
+              <th>3 层参数配置 (底 → 中 → 顶)</th>
+              <th>外形尺寸 (mm)</th>
+              <th>体积 / PLA</th>
+              <th>界面衔接</th>
+              <th>斜杆倾角</th>
+              <th>最大顶面桥接</th>
+              <th>防漏球与吸能特点</th>
+            </tr>
+          </thead>
+          <tbody id="gradSummaryBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const MODELS = [
+  {
+    id: 'v1',
+    code: 'A1',
+    group: 'both',
+    quickLabel: 'A1 · 1×基准',
+    short: '[A1] 方案 1｜1× 半长基准（5×4×1 · 格10.5 · 球5.2）',
+    title: '方案 1｜1× 半长基准大球带框 BCC',
+    badge: '1× 半长基准',
+    badgeType: '',
+    desc: '长度缩半后的基准模型：5×4×1 格，格距 10.5 mm，等径大球 Ø5.2 mm，杆径 Ø2.2 mm，俯视球间投影缝隙仅 2.2 mm。',
+    grid: '5 × 4 × 1',
+    pitch: 10.5,
+    sphere: 5.2,
+    strut: 2.2,
+    size: [57.7, 47.2, 15.0],
+    vol: 11.0,
+    gapText: '顶窗 8.3 mm / 投影缝 2.2 mm',
+    glb: './models/bcc_v1_frame_big_spheres_5x4x1.glb',
+    threemf: './models/bcc_v1_frame_big_spheres_5x4x1.3mf',
+    dl3mfName: 'A1_bcc_1x_pitch10.5_sphere5.2_5x4x1.3mf',
+    dlGlbName: 'A1_bcc_1x_pitch10.5_sphere5.2_5x4x1.glb',
+    img: './img/v1_half.png'
+  },
+  {
+    id: 's2_fixed',
+    code: 'A2',
+    group: 'scale',
+    quickLabel: 'A2 · 2×固定球',
+    short: '[A2] 2× 固定球径（2×2×1 · 格21 · 球5.2 · 杆2.2）',
+    title: '2× 格距 · 固定原球径（Ø5.2 mm）',
+    badge: '2× 控制变量',
+    badgeType: 'scale',
+    desc: '与 A1 同尺段：2×2×1 格，仅格距放大 2 倍至 21.0 mm，保留原 Ø5.2 mm 球与 Ø2.2 mm 杆。',
+    grid: '2 × 2 × 1',
+    pitch: 21.0,
+    sphere: 5.2,
+    strut: 2.2,
+    size: [47.2, 47.2, 25.5],
+    vol: 5.2,
+    gapText: '顶窗 18.8 mm / 投影缝 9.6 mm',
+    glb: './models/bcc_2x_pitch21_sphere5.2_2x2x1.glb',
+    threemf: './models/bcc_2x_pitch21_sphere5.2_2x2x1.3mf',
+    dl3mfName: 'A2_bcc_2x_pitch21_sphere5.2_2x2x1.3mf',
+    dlGlbName: 'A2_bcc_2x_pitch21_sphere5.2_2x2x1.glb',
+    img: './img/s2_fixed_half.png'
+  },
+  {
+    id: 's2_sync',
+    code: 'A3',
+    group: 'scale',
+    quickLabel: 'A3 · 2×等比',
+    short: '[A3] 2× 等比放大（2×2×1 · 格21 · 球10.4 · 杆4.4）',
+    title: '2× 格距 · 等比同步放大（球 Ø10.4 mm）',
+    badge: '2× 几何相似',
+    badgeType: 'scale',
+    desc: '与 A1 同尺段：2×2×1 格，格距 21.0 mm、球径 Ø10.4 mm、杆径 Ø4.4 mm，高 30.0 mm。',
+    grid: '2 × 2 × 1',
+    pitch: 21.0,
+    sphere: 10.4,
+    strut: 4.4,
+    size: [52.4, 52.4, 30.0],
+    vol: 22.3,
+    gapText: '顶窗 16.6 mm / 投影缝 4.4 mm',
+    glb: './models/bcc_2x_pitch21_sphere10.4_2x2x1.glb',
+    threemf: './models/bcc_2x_pitch21_sphere10.4_2x2x1.3mf',
+    dl3mfName: 'A3_bcc_2x_pitch21_sphere10.4_2x2x1.3mf',
+    dlGlbName: 'A3_bcc_2x_pitch21_sphere10.4_2x2x1.glb',
+    img: './img/s2_sync_half.png'
+  },
+  {
+    id: 's4_fixed',
+    code: 'A4',
+    group: 'scale',
+    quickLabel: 'A4 · 4×固定球',
+    short: '[A4] 4× 固定球径（1×1×1 · 格42 · 球5.2 · 杆2.2）',
+    title: '4× 格距 · 固定原球径（Ø5.2 mm）',
+    badge: '4× 控制变量',
+    badgeType: 'scale',
+    desc: '与 A1 同尺段：1×1×1 单胞，格距 42.0 mm，球径与杆径仍保持 Ø5.2 / Ø2.2 mm（仅约 4 g）。',
+    grid: '1 × 1 × 1',
+    pitch: 42.0,
+    sphere: 5.2,
+    strut: 2.2,
+    size: [47.2, 47.2, 46.5],
+    vol: 3.3,
+    gapText: '顶窗 39.8 mm / 投影缝 24.5 mm',
+    glb: './models/bcc_4x_pitch42_sphere5.2_1x1x1.glb',
+    threemf: './models/bcc_4x_pitch42_sphere5.2_1x1x1.3mf',
+    dl3mfName: 'A4_bcc_4x_pitch42_sphere5.2_1x1x1.3mf',
+    dlGlbName: 'A4_bcc_4x_pitch42_sphere5.2_1x1x1.glb',
+    img: './img/s4_fixed_half.png'
+  },
+  {
+    id: 's4_sync',
+    code: 'A5',
+    group: 'scale',
+    quickLabel: 'A5 · 4×等比',
+    short: '[A5] 4× 等比放大（1×1×1 · 格42 · 球20.8 · 杆8.8）',
+    title: '4× 格距 · 等比同步放大（球 Ø20.8 mm）',
+    badge: '4× 几何相似',
+    badgeType: 'scale',
+    desc: '与 A1 同尺段：1×1×1 大比例单胞，格距 42.0 mm、大球 Ø20.8 mm、粗杆 Ø8.8 mm，高 60.0 mm。',
+    grid: '1 × 1 × 1',
+    pitch: 42.0,
+    sphere: 20.8,
+    strut: 8.8,
+    size: [62.8, 62.8, 60.0],
+    vol: 65.7,
+    gapText: '顶窗 33.2 mm / 投影缝 8.9 mm',
+    glb: './models/bcc_4x_pitch42_sphere20.8_1x1x1.glb',
+    threemf: './models/bcc_4x_pitch42_sphere20.8_1x1x1.3mf',
+    dl3mfName: 'A5_bcc_4x_pitch42_sphere20.8_1x1x1.3mf',
+    dlGlbName: 'A5_bcc_4x_pitch42_sphere20.8_1x1x1.glb',
+    img: './img/s4_sync_half.png'
+  },
+  {
+    id: 'v2',
+    code: 'B1',
+    group: 'struct',
+    quickLabel: 'B1 · 纯斜杆',
+    short: '[B1] 方案 2｜纯 BCC 斜杆点阵（11×4×1 · 无外框）',
+    title: '方案 2｜纯 BCC 斜杆单层点阵',
+    badge: '原长 · 免支撑',
+    badgeType: '',
+    desc: '去掉外框直杆，只留 8 条体对角斜杆（Ø2.4 mm）与 Ø3.2 mm 圆节点，最轻巧且全斜杆自支撑。',
+    grid: '11 × 4 × 1',
+    pitch: 10.7,
+    sphere: 3.2,
+    strut: 2.4,
+    size: [120.7, 47.2, 15.0],
+    vol: 14.0,
+    gapText: '开放斜杆桁架（无顶框）',
+    glb: './models/bcc_v2_pure_lattice_11x4x1.glb',
+    threemf: './models/bcc_v2_pure_lattice_11x4x1.3mf',
+    dl3mfName: 'B1_bcc_pure_lattice_11x4x1.3mf',
+    dlGlbName: 'B1_bcc_pure_lattice_11x4x1.glb',
+    img: './img/v2.png'
+  },
+  {
+    id: 'v3',
+    code: 'B2',
+    group: 'struct',
+    quickLabel: 'B2 · 三明治',
+    short: '[B2] 方案 3｜单层 BCC 三明治夹心板（上下 1.5mm 面板）',
+    title: '方案 3｜单层 BCC 三明治夹心板',
+    badge: '原长 · 落球推荐',
+    badgeType: '',
+    desc: '上下 1.5 mm 实心薄面板夹住 1 层 BCC 斜杆芯层，四周完全敞开可见内部变形，落球受力均匀不掉球。',
+    grid: '11 × 4 × 1 芯层',
+    pitch: 10.7,
+    sphere: 3.2,
+    strut: 2.4,
+    size: [120.7, 47.2, 15.0],
+    vol: 29.7,
+    gapText: '顶面全封闭面板（0 漏球）',
+    glb: './models/bcc_v3_sandwich_11x4x1.glb',
+    threemf: './models/bcc_v3_sandwich_11x4x1.3mf',
+    dl3mfName: 'B2_bcc_sandwich_11x4x1.3mf',
+    dlGlbName: 'B2_bcc_sandwich_11x4x1.glb',
+    img: './img/v3.png'
+  },
+  {
+    id: 'v4',
+    code: 'B3',
+    group: 'struct',
+    quickLabel: 'B3 · 夹持试样',
+    short: '[B3] 方案 4｜两端实心夹持 BCC 试样板（9×4×1）',
+    title: '方案 4｜两端实心夹持 BCC 试样板',
+    badge: '原长 · 摆锤推荐',
+    badgeType: '',
+    desc: '两端各留 12 mm 实心夹持区，中间为 9×4×1 方框加强 BCC 晶格，适合架空弯折或摆锤冲击对比。',
+    grid: '9 × 4 × 1 + 夹持端',
+    pitch: 11.0,
+    sphere: 3.2,
+    strut: 2.2,
+    size: [120.7, 47.2, 15.0],
+    vol: 35.9,
+    gapText: '顶窗 8.6 mm（方框加强）',
+    glb: './models/bcc_v4_impact_bar_11x4x1.glb',
+    threemf: './models/bcc_v4_impact_bar_11x4x1.3mf',
+    dl3mfName: 'B3_bcc_impact_bar_11x4x1.3mf',
+    dlGlbName: 'B3_bcc_impact_bar_11x4x1.glb',
+    img: './img/v4.png'
+  },
+  {
+    id: 'c1',
+    code: 'C1',
+    group: 'c',
+    quickLabel: 'C1 · 1×(68.2)',
+    short: '[C1] 方案一 1× 基准（6×4×1 · 格10.5 · 球5.2 · 长68.2）',
+    title: '方案一｜1× 致密基准（6×4×1）',
+    badge: '1× · 长 68.2 mm',
+    badgeType: '',
+    desc: '推荐方案一基准件：6×4×1 格，固定 Ø5.2 球 / Ø2.2 杆，与 C2/C3 严格同长 68.2 mm。',
+    grid: '6 × 4 × 1',
+    pitch: 10.5,
+    sphere: 5.2,
+    strut: 2.2,
+    size: [68.2, 47.2, 15.0],
+    vol: 13.0,
+    gapText: '顶窗 8.3 mm / 投影缝 2.2 mm',
+    glb: './models/C1_bcc_1x_pitch10.5_sphere5.2_6x4x1.glb',
+    threemf: './models/C1_bcc_1x_pitch10.5_sphere5.2_6x4x1.3mf',
+    dl3mfName: 'C1_bcc_1x_pitch10.5_sphere5.2_6x4x1.3mf',
+    dlGlbName: 'C1_bcc_1x_pitch10.5_sphere5.2_6x4x1.glb',
+    img: './img/c1.png'
+  },
+  {
+    id: 'c2',
+    code: 'C2',
+    group: 'c',
+    quickLabel: 'C2 · 2×(68.2)',
+    short: '[C2] 方案一 2× 固定球（3×2×1 · 格21 · 球5.2 · 长68.2）',
+    title: '方案一｜2× 中等格距（3×2×1）',
+    badge: '2× · 长 68.2 mm',
+    badgeType: 'scale',
+    desc: '与 C1 占地完全一致（68.2 × 47.2 mm），格距翻倍至 21.0 mm，保持 Ø5.2 球 / Ø2.2 杆。',
+    grid: '3 × 2 × 1',
+    pitch: 21.0,
+    sphere: 5.2,
+    strut: 2.2,
+    size: [68.2, 47.2, 25.5],
+    vol: 7.4,
+    gapText: '顶窗 18.8 mm / 投影缝 9.6 mm',
+    glb: './models/C2_bcc_2x_pitch21_sphere5.2_3x2x1.glb',
+    threemf: './models/C2_bcc_2x_pitch21_sphere5.2_3x2x1.3mf',
+    dl3mfName: 'C2_bcc_2x_pitch21_sphere5.2_3x2x1.3mf',
+    dlGlbName: 'C2_bcc_2x_pitch21_sphere5.2_3x2x1.glb',
+    img: './img/c2.png'
+  },
+  {
+    id: 'c3',
+    code: 'C3',
+    group: 'c',
+    quickLabel: 'C3 · 3×田字格',
+    short: '[C3] 方案一 3× 田字格（2×2×1 · 格31.5 · 球5.2 · 长68.2）',
+    title: '方案一｜3× 田字格可测版（2×2×1）',
+    badge: '3× · 推荐实测',
+    badgeType: 'scale',
+    desc: '格距 31.5 mm（1:2:3 均匀梯度），2×2×1 田字格正中央带共享节点，方便正中落球且好打印。',
+    grid: '2 × 2 × 1',
+    pitch: 31.5,
+    sphere: 5.2,
+    strut: 2.2,
+    size: [68.2, 68.2, 36.0],
+    vol: 7.6,
+    gapText: '顶窗 29.3 mm / 顶杆跨度 26.3 mm',
+    glb: './models/C3_bcc_3x_pitch31.5_sphere5.2_2x2x1.glb',
+    threemf: './models/C3_bcc_3x_pitch31.5_sphere5.2_2x2x1.3mf',
+    dl3mfName: 'C3_bcc_3x_pitch31.5_sphere5.2_2x2x1.3mf',
+    dlGlbName: 'C3_bcc_3x_pitch31.5_sphere5.2_2x2x1.glb',
+    img: './img/c3.png'
+  },
+  {
+    id: 'd1',
+    code: 'D1',
+    group: 'd',
+    quickLabel: 'D1 · 2×(89.2)',
+    short: '[D1] 方案二 2× 固定球（4×2×1 · 格21 · 球5.2 · 长89.2）',
+    title: '方案二｜2× 加长对照（4×2×1）',
+    badge: '2× · 长 89.2 mm',
+    badgeType: 'scale',
+    desc: '配套 D2 的 2× 对照件：4×2×1 格，总长 89.2 mm 与 D2 完全对齐，保持 Ø5.2 球 / Ø2.2 杆。',
+    grid: '4 × 2 × 1',
+    pitch: 21.0,
+    sphere: 5.2,
+    strut: 2.2,
+    size: [89.2, 47.2, 25.5],
+    vol: 9.6,
+    gapText: '顶窗 18.8 mm / 投影缝 9.6 mm',
+    glb: './models/D1_bcc_2x_pitch21_sphere5.2_4x2x1.glb',
+    threemf: './models/D1_bcc_2x_pitch21_sphere5.2_4x2x1.3mf',
+    dl3mfName: 'D1_bcc_2x_pitch21_sphere5.2_4x2x1.3mf',
+    dlGlbName: 'D1_bcc_2x_pitch21_sphere5.2_4x2x1.glb',
+    img: './img/d1.png'
+  },
+  {
+    id: 'd2',
+    code: 'D2',
+    group: 'd',
+    quickLabel: 'D2 · 4×田字格',
+    short: '[D2] 方案二 4× 田字格（2×2×1 · 格42 · 球5.2 · 长89.2）',
+    title: '方案二｜4× 田字格可测版（2×2×1）',
+    badge: '4× · 需慢桥接/支撑',
+    badgeType: 'scale',
+    desc: '保留 4× (42 mm) 格距并扩为 2×2×1 田字格，中心带四格共享节点可落球；顶杆跨度 36.8 mm 建议 PLA+支撑或慢桥接。',
+    grid: '2 × 2 × 1',
+    pitch: 42.0,
+    sphere: 5.2,
+    strut: 2.2,
+    size: [89.2, 89.2, 46.5],
+    vol: 10.1,
+    gapText: '顶窗 39.8 mm / 顶杆跨度 36.8 mm',
+    glb: './models/D2_bcc_4x_pitch42_sphere5.2_2x2x1.glb',
+    threemf: './models/D2_bcc_4x_pitch42_sphere5.2_2x2x1.3mf',
+    dl3mfName: 'D2_bcc_4x_pitch42_sphere5.2_2x2x1.3mf',
+    dlGlbName: 'D2_bcc_4x_pitch42_sphere5.2_2x2x1.glb',
+    img: './img/d2.png'
+  },
+  {
+    id: 'g1',
+    code: 'G1',
+    group: 'g',
+    quickLabel: 'G1 · Z向3层渐高',
+    short: '[G1] 方案 1｜3层 Z 向高度梯度（5×4 · 1x→1.5x→2x · 高51.8）',
+    title: '方案 1｜3 层 Z 轴高度梯度（1x → 1.5x → 2xH）',
+    badge: '最稳妥 · 兼容 A1',
+    badgeType: '',
+    desc: 'XY 周期锁死 10.5×10.5 mm，3 层高度按等差递增（10.5 → 15.75 → 21.0 mm）。三层节点 1:1:1 垂直对齐，直接沿用 A1 的 5×4 阵列且全程免支撑。',
+    grid: '5×4 × 3层 (1x→1.5x→2x)',
+    pitch: 10.5,
+    pitchLabel: 'XY 10.5 / Z 10.5→15.75→21.0 mm',
+    layerSpec: '10.5 → 15.75 → 21.0 (XY 均 10.5)',
+    interfaceText: '1:1:1 三层垂直完全对齐',
+    angleText: '35.3° → 46.7° → 54.7°',
+    bridgeText: '5.3 mm（TPU 极友好）',
+    impactText: '顶面防漏球；三阶层高实现由软到硬的平滑渐进屈曲吸能',
+    sphere: 5.2,
+    strut: 2.2,
+    size: [57.7, 47.2, 51.75],
+    vol: 31.8,
+    gapText: '顶窗 8.3 mm / 投影缝 2.2 mm（零漏球）',
+    glb: './models/G1_bcc_grad_z_height_5x4x3.glb',
+    threemf: './models/G1_bcc_grad_z_height_5x4x3.3mf',
+    dl3mfName: 'G1_bcc_grad_z_height_5x4x3.3mf',
+    dlGlbName: 'G1_bcc_grad_z_height_5x4x3.glb',
+    img: './img/g1.png'
+  },
+  {
+    id: 'g2',
+    code: 'G2',
+    group: 'g',
+    quickLabel: 'G2 · 1×2×4三级粗化',
+    short: '[G2] 方案 2｜3层三维八叉树粗化（8×4→4×2→2×1 · 高78.0）',
+    title: '方案 2｜3 层三维等比粗化（1x³ → 2x³ → 4x³）',
+    badge: '反差最大 · 1:2:4',
+    badgeType: 'scale',
+    desc: '经典三阶八叉树跨尺度梯度：底 10.5³（8×4）→ 中 21.0³（4×2）→ 顶 42.0³（2×1），每层严格 4:1 粗化，上层全部立柱精准落在下层角球上，长宽与 D1 一致。',
+    grid: '8×4(1x) → 4×2(2x) → 2×1(4x)',
+    pitch: 21.0,
+    pitchLabel: '10.5³ → 21.0³ → 42.0³ mm',
+    layerSpec: '10.5³ (8×4) → 21.0³ (4×2) → 42.0³ (2×1)',
+    interfaceText: '两级 4:1 粗化（立柱 100% 落球）',
+    angleText: '全三层均 35.3°',
+    bridgeText: '顶层 36.8 mm（建议慢桥接/支撑）',
+    impactText: '三阶相对密度剧烈跃迁；测试时可倒置使 1x 密层朝上防漏球',
+    sphere: 5.2,
+    strut: 2.2,
+    size: [89.2, 47.2, 78.0],
+    vol: 28.5,
+    gapText: '顶窗 39.8 mm（可倒置以 1x 密层朝上）',
+    glb: './models/G2_bcc_grad_3d_1x2x4_8x4_4x2_2x1.glb',
+    threemf: './models/G2_bcc_grad_3d_1x2x4_8x4_4x2_2x1.3mf',
+    dl3mfName: 'G2_bcc_grad_3d_1x2x4_8x4_4x2_2x1.3mf',
+    dlGlbName: 'G2_bcc_grad_3d_1x2x4_8x4_4x2_2x1.glb',
+    img: './img/g2.png'
+  },
+  {
+    id: 'g3',
+    code: 'G3',
+    group: 'g',
+    quickLabel: 'G3 · 三轴半步过渡',
+    short: '[G3] 方案 3｜3层三轴异向过渡（6×4→3×4→3×2 · 高51.8）',
+    title: '方案 3｜3 层三轴异向半步过渡（1×1×1 → 2×1×1.5 → 2×2×2）',
+    badge: '工程甜点 · 零孤球',
+    badgeType: '',
+    desc: '分两步释放 X/Y/Z 三个维度：第 1→2 层先沿 X 方向 2:1 粗化并拉高至 1.5×，第 2→3 层再沿 Y 方向 2:1 粗化至 2×。两道界面均为 2:1，彻底消除孤立中心球。',
+    grid: '6×4 → 3×4 → 3×2 (3层)',
+    pitch: 21.0,
+    pitchLabel: '10.5³ → 21×10.5×15.75 → 21³',
+    layerSpec: '10.5³ → 21×10.5×15.75 → 21³',
+    interfaceText: '先 X 后 Y 两级 2:1（全程零孤立球）',
+    angleText: '35.3° → 33.9° → 35.3°',
+    bridgeText: '最大 15.8 mm（PLA/PETG 直打）',
+    impactText: '比直接 1x→2x 过渡更平缓，载荷逐层均匀分流且外形同 C1/C2',
+    sphere: 5.2,
+    strut: 2.2,
+    size: [68.2, 47.2, 51.75],
+    vol: 26.3,
+    gapText: '中层短边 5.3 mm 防漏，顶层 18.8 mm 缓冲',
+    glb: './models/G3_bcc_grad_aniso_3layer_6x4_3x4_3x2.glb',
+    threemf: './models/G3_bcc_grad_aniso_3layer_6x4_3x4_3x2.3mf',
+    dl3mfName: 'G3_bcc_grad_aniso_3layer_6x4_3x4_3x2.3mf',
+    dlGlbName: 'G3_bcc_grad_aniso_3layer_6x4_3x4_3x2.glb',
+    img: './img/g3.png'
+  },
+  {
+    id: 'g4',
+    code: 'G4',
+    group: 'g',
+    quickLabel: 'G4 · 密疏密三明治',
+    short: '[G4] 方案 4｜3层对称三明治（1x-2xH-1x · 高46.5）',
+    title: '方案 4｜密-疏-密 三层对称三明治（1x-2xH-1x）',
+    badge: '落球专攻',
+    badgeType: 'scale',
+    desc: '顶底两层均为 10.5 mm 致密层（顶面防漏球+均布冲击载荷），中间夹 21.0 mm 高挑稀疏芯层大行程溃缩吸能；三层节点 1:1:1 贯通，全程免支撑一体打印。',
+    grid: '5×4 × 3层 (1x-2xH-1x)',
+    pitch: 10.5,
+    pitchLabel: 'XY 10.5 / Z 10.5-21-10.5',
+    layerSpec: '10.5 + 21.0 + 10.5 (XY 均 10.5)',
+    interfaceText: '1:1:1 三层竖向贯通',
+    angleText: '35.3° / 54.7° / 35.3°',
+    bridgeText: '5.3 mm（全层无大跨桥）',
+    impactText: '顶层分散点载荷 → 中层大行程屈曲吸能 → 底层刚性托底',
+    sphere: 5.2,
+    strut: 2.2,
+    size: [57.7, 47.2, 46.5],
+    vol: 30.1,
+    gapText: '顶底双面 8.3 mm 窗 / 投影缝 2.2 mm',
+    glb: './models/G4_bcc_grad_sandwich_1_2h_1_5x4x3.glb',
+    threemf: './models/G4_bcc_grad_sandwich_1_2h_1_5x4x3.3mf',
+    dl3mfName: 'G4_bcc_grad_sandwich_1_2h_1_5x4x3.3mf',
+    dlGlbName: 'G4_bcc_grad_sandwich_1_2h_1_5x4x3.glb',
+    img: './img/g4.png'
+  },
+  {
+    id: 'g5',
+    code: 'G5',
+    group: 'g',
+    quickLabel: 'G5 · XZ双向渐进',
+    short: '[G5] 方案 5｜3层 XZ 双向连续渐进（5×4×3 · 高50.7）',
+    title: '方案 5｜3 层 XZ 双向连续渐进梯度（长宽高全自由）',
+    badge: '进阶扩展',
+    badgeType: 'scale',
+    desc: '同时释放 X 与 Z 两个维度的连续渐变：沿 X 步长从左到右渐疏（8.0→10.0→12.5→15.5→17.0 mm），沿 Z 三层渐高（10.5→14.7→21.0 mm），消除刚度突变。',
+    grid: '5×4×3 双向渐进',
+    pitch: 14.7,
+    pitchLabel: 'X 8→17 / Y 10.5 / Z 10.5→21',
+    layerSpec: 'X: 8→17 · Y: 10.5 · Z: 10.5→14.7→21.0',
+    interfaceText: '100% 共节点连续渐变网格',
+    angleText: '27.7° ~ 57.2°（免支撑）',
+    bridgeText: 'Y 向 5.3 / X 向 2.8~11.8 mm',
+    impactText: '无界面刚度阶跃，兼具纵向三阶吸能与横向不同落点刚度梯度',
+    sphere: 5.2,
+    strut: 2.2,
+    size: [68.2, 47.2, 50.7],
+    vol: 33.4,
+    gapText: 'Y 净距 5.3 mm，X 左密右疏连续过渡',
+    glb: './models/G5_bcc_grad_progressive_xz_5x4x3.glb',
+    threemf: './models/G5_bcc_grad_progressive_xz_5x4x3.3mf',
+    dl3mfName: 'G5_bcc_grad_progressive_xz_5x4x3.3mf',
+    dlGlbName: 'G5_bcc_grad_progressive_xz_5x4x3.glb',
+    img: './img/g5.png'
+  },
+  {
+    id: 'g6',
+    code: 'G6',
+    group: 'g',
+    quickLabel: 'G6 · 杆径1→0.8→0.5',
+    short: '[G6] 方案 6｜3层杆径梯度（Ø2.20→1.76→1.10 · 5×4×3）',
+    title: '方案 6｜3 层杆径梯度（1.0× → 0.8× → 0.5× 直径）',
+    badge: '新增 · 纯杆径梯度',
+    badgeType: '',
+    desc: '单胞尺寸与球径完全锁死 A1 基准（10.5³ · 球 Ø5.2 mm），仅将三层连杆直径逐层减细：第 1 层 1.0×（Ø2.20 mm）→ 第 2 层 0.8×（Ø1.76 mm）→ 第 3 层 0.5×（Ø1.10 mm）。',
+    grid: '5×4×3 (杆径 1.0→0.8→0.5×)',
+    pitch: 10.5,
+    pitchLabel: '格距恒 10.5³ mm',
+    strutLabel: 'Ø2.20 → 1.76 → 1.10',
+    layerSpec: '格距恒 10.5³ · 杆径 Ø2.20 → Ø1.76 → Ø1.10',
+    interfaceText: '1:1:1 对齐（界面横杆取较粗层径）',
+    angleText: '全三层均 35.3°',
+    bridgeText: '5.3 mm（顶层 Ø1.10 细杆建议降速冷却）',
+    impactText: '外形最紧凑且完全防漏球；抗弯刚度按 d⁴ 衰减，三阶软硬梯度最纯粹',
+    sphere: 5.2,
+    strut: 2.2,
+    size: [57.7, 47.2, 36.0],
+    vol: 22.0,
+    gapText: '顶窗 9.4 mm / 投影缝 2.2 mm（零漏球）',
+    glb: './models/G6_bcc_grad_strut_d_10_08_05_5x4x3.glb',
+    threemf: './models/G6_bcc_grad_strut_d_10_08_05_5x4x3.3mf',
+    dl3mfName: 'G6_bcc_grad_strut_d_10_08_05_5x4x3.3mf',
+    dlGlbName: 'G6_bcc_grad_strut_d_10_08_05_5x4x3.glb',
+    img: './img/g6.png'
+  }
+];
+
+const byId = key => {
+  if (!key) return MODELS[0];
+  const k = String(key).trim().toLowerCase();
+  return MODELS.find(m => m.id.toLowerCase() === k || m.code.toLowerCase() === k) || MODELS[0];
+};
+const fmtSize = s => `${s[0].toFixed(1)} × ${s[1].toFixed(1)} × ${s[2].toFixed(1)} mm`;
+const estGrams = v => Math.round(v * 1.24);
+
+const viewerL = document.getElementById('viewerL');
+const viewerR = document.getElementById('viewerR');
+const selectL = document.getElementById('selectLeft');
+const selectR = document.getElementById('selectRight');
+const viewports = document.getElementById('viewports');
+const diffWrap = document.getElementById('diffWrap');
+const diffBody = document.getElementById('diffBody');
+const quickBar = document.getElementById('quickCompareBar');
+const trueScaleBtn = document.getElementById('trueScaleBtn');
+const syncCamBtn = document.getElementById('syncCamBtn');
+const spinBtn = document.getElementById('spinBtn');
+const modeCompareBtn = document.getElementById('modeCompare');
+const modeSingleBtn = document.getElementById('modeSingle');
+const modeGradientBtn = document.getElementById('modeGradient');
+const standardView = document.getElementById('standardView');
+const gradientView = document.getElementById('gradientView');
+const gradGrid = document.getElementById('gradGrid');
+const gradSummaryBody = document.getElementById('gradSummaryBody');
+const gradTrueScaleBtn = document.getElementById('gradTrueScaleBtn');
+const gradSpinBtn = document.getElementById('gradSpinBtn');
+
+const params = new URLSearchParams(location.search);
+const urlMode = params.get('mode');
+let mode = (urlMode === 'single' || urlMode === 'gradient') ? urlMode : 'compare';
+let gradMounted = false;
+let gradTrueScale = true;
+let gradOrbitAngles = '32deg 66deg';
+let gradSpinning = false;
+const gradViewers = [];
+const isMobileDevice = () => window.matchMedia('(max-width: 820px), (pointer: coarse)').matches;
+const MAX_MOBILE_ACTIVE_3D = 2;
+const mobileActiveQueue = [];
+let leftId = byId(params.get('l') || params.get('m') || 'v1').id;
+let rightId = byId(params.get('r') || 's2_sync').id;
+if (params.get('m') && !params.get('r') && !params.get('mode')) {
+  if (params.get('m') !== 'v1') {
+    leftId = 'v1';
+    rightId = byId(params.get('m')).id;
+  }
+}
+
+let trueScale = true;
+let syncCam = true;
+let syncing = false;
+let currentOrbitAngles = '38deg 62deg';
+
+// Dynamically compute a shared absolute distance (in meters) so BOTH viewers render at exact 1:1 physical scale
+const AUTO_FIT_RADIUS = '108%';
+
+function getSharedTrueRadius() {
+  const L = byId(leftId);
+  const R = byId(rightId);
+  const maxDimMm = Math.max(...L.size, ...R.size);
+  return `${((maxDimMm * 2.3) / 1000).toFixed(3)}m`;
+}
+
+function applyCameraToBoth(jump = true) {
+  const rad = (mode === 'compare' && trueScale) ? getSharedTrueRadius() : AUTO_FIT_RADIUS;
+  const orbit = `${currentOrbitAngles} ${rad}`;
+  syncing = true;
+  viewerL.cameraOrbit = orbit;
+  viewerR.cameraOrbit = orbit;
+  if (jump) {
+    viewerL.jumpCameraToGoal();
+    viewerR.jumpCameraToGoal();
+  }
+  setTimeout(() => { syncing = false; }, 60);
+}
+
+function updateUrl() {
+  const url = new URL(location.href);
+  url.searchParams.delete('m');
+  url.searchParams.set('mode', mode);
+  if (mode === 'gradient') {
+    url.searchParams.delete('l');
+    url.searchParams.delete('r');
+  } else {
+    url.searchParams.set('l', byId(leftId).code);
+    if (mode === 'compare') url.searchParams.set('r', byId(rightId).code);
+    else url.searchParams.delete('r');
+  }
+  history.replaceState(null, '', url);
+}
+
+function renderDiffTable() {
+  const L = byId(leftId);
+  const R = byId(rightId);
+  document.getElementById('thL').textContent = `左：[${L.code}] ${L.title}`;
+  document.getElementById('thR').textContent = `右：[${R.code}] ${R.title}`;
+
+  const ratio = (a, b) => a === b ? '相同 (1.0×)' : `${(b / a).toFixed(2)}×`;
+  const pitchTxt = m => m.pitchLabel || `${m.pitch} mm`;
+  const strutTxt = m => m.strutLabel || `Ø${m.strut}`;
+  const pitchDiff = (L.pitchLabel || R.pitchLabel) ? '梯度变胞元' : `格距 ${ratio(L.pitch, R.pitch)}`;
+  const strutDiff = (L.strutLabel || R.strutLabel) ? '分层变杆径 (1→0.8→0.5×)' : `杆径 ${ratio(L.strut, R.strut)}`;
+  const rows = [
+    ['外形尺寸 (长×宽×高)', fmtSize(L.size), fmtSize(R.size), `高度 ${ratio(L.size[2], R.size[2])}（${(R.size[2] - L.size[2]) >= 0 ? '+' : ''}${(R.size[2] - L.size[2]).toFixed(1)} mm）`],
+    ['晶格阵列 / 单格距', `${L.grid} · ${pitchTxt(L)}`, `${R.grid} · ${pitchTxt(R)}`, pitchDiff],
+    ['球径 / 连杆直径', `Ø${L.sphere} / ${strutTxt(L)} mm`, `Ø${R.sphere} / ${strutTxt(R)} mm`, `球径 ${ratio(L.sphere, R.sphere)} · ${strutDiff}`],
+    ['实体体积 / 预估 PLA', `${L.vol.toFixed(1)} cm³ (~${estGrams(L.vol)} g)`, `${R.vol.toFixed(1)} cm³ (~${estGrams(R.vol)} g)`, `用料 ${ratio(L.vol, R.vol)}`],
+    ['顶面空隙特征', L.gapText, R.gapText, '—']
+  ];
+
+  diffBody.innerHTML = rows.map(([k, lv, rv, d]) => `
+    <tr>
+      <td><strong>${k}</strong></td>
+      <td>${lv}</td>
+      <td>${rv}</td>
+      <td class="diff-delta">${d}</td>
+    </tr>
+  `).join('');
+}
+
+function getGradTrueRadius() {
+  const gModels = MODELS.filter(m => m.group === 'g');
+  const maxDimMm = Math.max(...gModels.flatMap(m => m.size));
+  return `${((maxDimMm * 2.35) / 1000).toFixed(3)}m`;
+}
+
+function applyCameraToGrad(jump = true) {
+  const rad = gradTrueScale ? getGradTrueRadius() : AUTO_FIT_RADIUS;
+  const orbit = `${gradOrbitAngles} ${rad}`;
+  gradViewers.forEach(v => {
+    if (!v || !v.isConnected) return;
+    v.cameraOrbit = orbit;
+    if (jump) v.jumpCameraToGoal();
+  });
+}
+
+function mountGradientTab() {
+  if (gradMounted) return;
+  gradMounted = true;
+  const gModels = MODELS.filter(m => m.group === 'g');
+  const mobileLazy = isMobileDevice();
+
+  function renderPreviewInto(box, m, onActivate) {
+    box.innerHTML = `
+      <div class="vp-code" style="background:#4f46e5;">${m.code}</div>
+      <div class="grad-preview-wrap" title="点击加载实时 3D 模型">
+        <img src="${m.img}" alt="[${m.code}] ${m.title}" loading="lazy">
+        <button type="button" class="grad-load-btn">▶ 点击加载实时 3D</button>
+      </div>
+      <div class="scale-badge">${fmtSize(m.size)} · ~${estGrams(m.vol)}g</div>
+    `;
+    box.querySelector('.grad-preview-wrap').onclick = onActivate;
+  }
+
+  function renderViewerInto(box, m, showUnloadBtn, onUnload) {
+    box.innerHTML = `
+      <div class="vp-code" style="background:#4f46e5;">${m.code}</div>
+      ${showUnloadBtn ? '<button type="button" class="grad-unload-btn">收起 3D</button>' : ''}
+      <model-viewer
+        src="${m.glb}"
+        poster="${m.img}"
+        camera-controls
+        touch-action="pan-y"
+        shadow-intensity="0.85"
+        exposure="1.0"
+        environment-image="neutral"
+        interaction-prompt="none"
+        ${gradSpinning ? 'auto-rotate' : ''}
+      ></model-viewer>
+      <div class="scale-badge">${fmtSize(m.size)} · ~${estGrams(m.vol)}g</div>
+    `;
+    const mv = box.querySelector('model-viewer');
+    const applyOne = () => {
+      const rad = gradTrueScale ? getGradTrueRadius() : AUTO_FIT_RADIUS;
+      mv.cameraOrbit = `${gradOrbitAngles} ${rad}`;
+      mv.jumpCameraToGoal();
+    };
+    mv.addEventListener('load', applyOne);
+    applyOne();
+    gradViewers.push(mv);
+    if (showUnloadBtn && onUnload) {
+      box.querySelector('.grad-unload-btn').onclick = onUnload;
+    }
+    return mv;
+  }
+
+  gModels.forEach((m) => {
+    const card = document.createElement('article');
+    card.className = 'grad-card';
+    card.innerHTML = `
+      <div class="grad-viewer-box"></div>
+      <div class="grad-card-body">
+        <div class="card-head">
+          <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+            <span class="code-pill group-g">${m.code}</span>
+            <h3>${m.title}</h3>
+          </div>
+          <span class="badge ${m.badgeType}">${m.badge}</span>
+        </div>
+        <p class="card-desc">${m.desc}</p>
+        <div class="grad-meta-tags">
+          <span class="grad-tag">界面：${m.interfaceText}</span>
+          <span class="grad-tag">斜杆倾角：${m.angleText}</span>
+          <span class="grad-tag">桥接：${m.bridgeText}</span>
+        </div>
+        <div class="specs">
+          <div>3层参数：<strong>${m.layerSpec}</strong></div>
+          <div>外形尺寸：<strong>${fmtSize(m.size)}</strong></div>
+          <div>实体体积：<strong>${m.vol.toFixed(1)} cm³ (~${estGrams(m.vol)}g)</strong></div>
+          <div>球 / 杆径：<strong>Ø${m.sphere} / ${m.strutLabel || `Ø${m.strut}`} mm</strong></div>
+        </div>
+        <p class="card-desc" style="color:var(--ink);"><strong>抗冲击特性：</strong>${m.impactText}</p>
+        <div class="card-actions">
+          <button class="btn primary grad-cmp-btn">与 A1 并排对比</button>
+          <button class="btn grad-single-btn">单窗大图</button>
+          <a class="btn" href="${m.threemf}" download="${m.dl3mfName}">下载 ${m.code} .3MF</a>
+          <a class="btn" href="${m.glb}" download="${m.dlGlbName}">.GLB</a>
+        </div>
+      </div>
+    `;
+
+    const box = card.querySelector('.grad-viewer-box');
+
+    if (mobileLazy) {
+      const unloadSelf = () => {
+        const idx = mobileActiveQueue.findIndex(item => item.id === m.id);
+        if (idx !== -1) {
+          const [removed] = mobileActiveQueue.splice(idx, 1);
+          const vIdx = gradViewers.indexOf(removed.mv);
+          if (vIdx !== -1) gradViewers.splice(vIdx, 1);
+        }
+        renderPreviewInto(box, m, activateSelf);
+      };
+      const activateSelf = () => {
+        while (mobileActiveQueue.length >= MAX_MOBILE_ACTIVE_3D) {
+          const oldest = mobileActiveQueue[0];
+          oldest.unload();
+        }
+        const mv = renderViewerInto(box, m, true, unloadSelf);
+        mobileActiveQueue.push({ id: m.id, mv, unload: unloadSelf });
+      };
+      renderPreviewInto(box, m, activateSelf);
+    } else {
+      renderViewerInto(box, m, false, null);
+    }
+
+    card.querySelector('.grad-cmp-btn').onclick = () => {
+      mode = 'compare';
+      leftId = 'v1';
+      rightId = m.id;
+      renderState(true);
+    };
+    card.querySelector('.grad-single-btn').onclick = () => {
+      mode = 'single';
+      leftId = m.id;
+      renderState(true);
+    };
+
+    gradGrid.appendChild(card);
+  });
+
+  // Render A1 + G1-G5 engineering comparison table
+  const a1 = byId('v1');
+  const rows = [
+    {
+      code: 'A1',
+      cls: '',
+      name: '1× 单层基准',
+      layer: '单层 10.5×10.5×10.5 (5×4)',
+      size: fmtSize(a1.size),
+      vol: `${a1.vol.toFixed(1)} cm³ (~${estGrams(a1.vol)}g)`,
+      iface: '单层基准',
+      angle: '35.3°',
+      bridge: '5.3 mm',
+      note: '顶面防漏球基准件，高刚度无梯度'
+    },
+    ...gModels.map(m => ({
+      code: m.code,
+      cls: 'group-g',
+      name: m.title.replace(/^方案 \d｜/, ''),
+      layer: m.layerSpec,
+      size: fmtSize(m.size),
+      vol: `${m.vol.toFixed(1)} cm³ (~${estGrams(m.vol)}g)`,
+      iface: m.interfaceText,
+      angle: m.angleText,
+      bridge: m.bridgeText,
+      note: m.impactText
+    }))
+  ];
+  gradSummaryBody.innerHTML = rows.map(r => `
+    <tr>
+      <td><span class="code-pill ${r.cls}">${r.code}</span></td>
+      <td><strong>${r.name}</strong></td>
+      <td>${r.layer}</td>
+      <td>${r.size}</td>
+      <td>${r.vol}</td>
+      <td>${r.iface}</td>
+      <td>${r.angle}</td>
+      <td>${r.bridge}</td>
+      <td style="white-space:normal;min-width:220px;">${r.note}</td>
+    </tr>
+  `).join('');
+
+  applyCameraToGrad(true);
+}
+
+function renderState(scrollTop = false) {
+  const L = byId(leftId);
+  const R = byId(rightId);
+
+  const isGrad = mode === 'gradient';
+  standardView.style.display = isGrad ? 'none' : 'block';
+  gradientView.classList.toggle('active', isGrad);
+
+  modeCompareBtn.classList.toggle('active', mode === 'compare');
+  modeSingleBtn.classList.toggle('active', mode === 'single');
+  modeGradientBtn.classList.toggle('active', isGrad);
+
+  if (isGrad) {
+    mountGradientTab();
+    gradTrueScaleBtn.classList.toggle('on', gradTrueScale);
+    gradSpinBtn.classList.toggle('on', gradSpinning);
+    updateUrl();
+    if (scrollTop) window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  viewports.classList.toggle('single', mode === 'single');
+  diffWrap.style.display = mode === 'compare' ? 'block' : 'none';
+  document.getElementById('leftTag').textContent = mode === 'compare' ? '左侧基准' : '当前模型';
+
+  selectL.value = L.id;
+  selectR.value = R.id;
+
+  if (viewerL.getAttribute('src') !== L.glb) {
+    viewerL.src = L.glb;
+    viewerL.poster = L.img;
+  }
+  if (viewerR.getAttribute('src') !== R.glb) {
+    viewerR.src = R.glb;
+    viewerR.poster = R.img;
+  }
+
+  document.getElementById('codeL').textContent = L.code;
+  document.getElementById('codeR').textContent = R.code;
+  document.getElementById('badgeL').textContent = `${fmtSize(L.size)} · ~${estGrams(L.vol)}g`;
+  document.getElementById('badgeR').textContent = `${fmtSize(R.size)} · ~${estGrams(R.vol)}g`;
+  document.getElementById('footDescL').textContent = `${L.code} · ${L.grid} · ${L.pitchLabel || `格距 ${L.pitch} mm`} · 球 Ø${L.sphere} / 杆 ${L.strutLabel || `Ø${L.strut}`} mm`;
+  document.getElementById('footDescR').textContent = `${R.code} · ${R.grid} · ${R.pitchLabel || `格距 ${R.pitch} mm`} · 球 Ø${R.sphere} / 杆 ${R.strutLabel || `Ø${R.strut}`} mm`;
+  const dl3L = document.getElementById('dl3mfL');
+  const dlGL = document.getElementById('dlGlbL');
+  const dl3R = document.getElementById('dl3mfR');
+  const dlGR = document.getElementById('dlGlbR');
+  dl3L.href = L.threemf; dl3L.download = L.dl3mfName;
+  dlGL.href = L.glb; dlGL.download = L.dlGlbName;
+  dl3R.href = R.threemf; dl3R.download = R.dl3mfName;
+  dlGR.href = R.glb; dlGR.download = R.dlGlbName;
+
+  document.querySelectorAll('.chip[data-cmp]').forEach(el => {
+    el.classList.toggle('active', mode === 'compare' && leftId === 'v1' && rightId === el.dataset.cmp);
+  });
+
+  document.querySelectorAll('.card').forEach(c => {
+    c.classList.toggle('in-left', c.dataset.id === leftId);
+    c.classList.toggle('in-right', mode === 'compare' && c.dataset.id === rightId);
+  });
+
+  trueScaleBtn.classList.toggle('on', trueScale);
+  trueScaleBtn.style.display = mode === 'compare' ? '' : 'none';
+  syncCamBtn.classList.toggle('on', syncCam);
+  syncCamBtn.style.display = mode === 'compare' ? '' : 'none';
+
+  renderDiffTable();
+  applyCameraToBoth(true);
+  updateUrl();
+
+  if (scrollTop) window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// Populate dropdowns
+MODELS.forEach(m => {
+  selectL.add(new Option(m.short, m.id));
+  selectR.add(new Option(m.short, m.id));
+});
+
+// Quick compare chips against Plan 1
+MODELS.filter(m => m.id !== 'v1').forEach(m => {
+  const chip = document.createElement('button');
+  chip.className = 'chip';
+  chip.dataset.cmp = m.id;
+  chip.textContent = m.quickLabel;
+  chip.onclick = () => {
+    mode = 'compare';
+    leftId = 'v1';
+    rightId = m.id;
+    renderState();
+  };
+  quickBar.appendChild(chip);
+});
+
+// Build card sections
+function buildCard(m) {
+  const card = document.createElement('article');
+  card.className = 'card';
+  card.dataset.id = m.id;
+  const cmpTarget = m.group === 'c' && m.id !== 'c1' ? 'c1' : (m.group === 'd' && m.id !== 'd1' ? 'd1' : 'v1');
+  const cmpTargetCode = byId(cmpTarget).code;
+  const cmpBtnHtml = (m.id === 'v1' || m.id === 'c1' || m.id === 'd1')
+    ? `<button class="btn primary set-left-btn">设为左侧基准 (${m.code})</button>`
+    : `<button class="btn primary cmp-v1-btn">与 ${cmpTargetCode} 对比</button>`;
+  const groupClass = m.code.startsWith('B') ? 'group-b' : (m.code.startsWith('C') ? 'group-c' : (m.code.startsWith('D') ? 'group-d' : ''));
+  card.innerHTML = `
+    <div class="thumb" title="点击对比查看">
+      <img src="${m.img}" alt="[${m.code}] ${m.title}">
+    </div>
+    <div class="card-body">
+      <div class="card-head">
+        <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+          <span class="code-pill ${groupClass}">${m.code}</span>
+          <h3>${m.title}</h3>
+        </div>
+        <span class="badge ${m.badgeType}">${m.badge}</span>
+      </div>
+      <p class="card-desc">${m.desc}</p>
+      <div class="specs">
+        <div>尺寸：<strong>${fmtSize(m.size)}</strong></div>
+        <div>体积：<strong>${m.vol.toFixed(1)} cm³ (~${estGrams(m.vol)}g)</strong></div>
+        <div>阵列/格距：<strong>${m.grid} · ${m.pitch}mm</strong></div>
+        <div>球/杆径：<strong>Ø${m.sphere} / Ø${m.strut} mm</strong></div>
+      </div>
+      <div class="card-actions">
+        ${cmpBtnHtml}
+        <button class="btn single-btn">单图查看</button>
+        <a class="btn" href="${m.threemf}" download="${m.dl3mfName}">下载 ${m.code} .3MF</a>
+      </div>
+    </div>
+  `;
+  const openCompare = () => {
+    if (m.id === 'v1' || m.id === 'c1' || m.id === 'd1') {
+      leftId = m.id;
+      mode = 'compare';
+    } else {
+      mode = 'compare';
+      leftId = cmpTarget;
+      rightId = m.id;
+    }
+    renderState(true);
+  };
+  card.querySelector('.thumb').onclick = openCompare;
+  const cmpBtn = card.querySelector('.cmp-v1-btn') || card.querySelector('.set-left-btn');
+  cmpBtn.onclick = openCompare;
+  card.querySelector('.single-btn').onclick = () => {
+    mode = 'single';
+    leftId = m.id;
+    renderState(true);
+  };
+  return card;
+}
+
+const gridC = document.getElementById('gridC');
+const gridD = document.getElementById('gridD');
+const gridScale = document.getElementById('gridScale');
+const gridStruct = document.getElementById('gridStruct');
+
+MODELS.filter(m => m.group === 'c').forEach(m => gridC.appendChild(buildCard(m)));
+MODELS.filter(m => m.group === 'd').forEach(m => gridD.appendChild(buildCard(m)));
+MODELS.filter(m => m.group === 'both' || m.group === 'scale').forEach(m => gridScale.appendChild(buildCard(m)));
+MODELS.filter(m => m.group === 'both' || m.group === 'struct').forEach(m => gridStruct.appendChild(buildCard(m)));
+
+// Camera sync between viewerL and viewerR
+function wireSync(srcViewer, dstViewer) {
+  srcViewer.addEventListener('camera-change', (ev) => {
+    if (!syncCam || syncing || mode !== 'compare') return;
+    if (ev.detail && ev.detail.source !== 'user-interaction') return;
+    syncing = true;
+    const o = srcViewer.getCameraOrbit();
+    const rad = trueScale ? `${o.radius.toFixed(4)}m` : AUTO_FIT_RADIUS;
+    dstViewer.cameraOrbit = `${o.theta}rad ${o.phi}rad ${rad}`;
+    dstViewer.jumpCameraToGoal();
+    setTimeout(() => { syncing = false; }, 16);
+  });
+}
+wireSync(viewerL, viewerR);
+wireSync(viewerR, viewerL);
+
+// Re-apply true scale radius once models finish loading so auto-framing doesn't override 1:1 scale
+[viewerL, viewerR].forEach(v => {
+  v.addEventListener('load', () => {
+    if (mode === 'compare' && trueScale) {
+      applyCameraToBoth(true);
+    }
+  });
+});
+
+// Events
+selectL.onchange = () => { leftId = selectL.value; renderState(); };
+selectR.onchange = () => { rightId = selectR.value; renderState(); };
+
+modeCompareBtn.onclick = () => { mode = 'compare'; renderState(); };
+modeSingleBtn.onclick = () => { mode = 'single'; renderState(); };
+modeGradientBtn.onclick = () => { mode = 'gradient'; renderState(); };
+
+document.querySelectorAll('.ctrl-btn[data-grad-orbit]').forEach(btn => {
+  btn.onclick = () => {
+    gradOrbitAngles = btn.dataset.gradOrbit;
+    applyCameraToGrad(true);
+  };
+});
+
+gradTrueScaleBtn.onclick = () => {
+  gradTrueScale = !gradTrueScale;
+  gradTrueScaleBtn.classList.toggle('on', gradTrueScale);
+  applyCameraToGrad(true);
+};
+
+gradSpinBtn.onclick = () => {
+  gradSpinning = !gradSpinning;
+  gradViewers.forEach(v => gradSpinning ? v.setAttribute('auto-rotate', '') : v.removeAttribute('auto-rotate'));
+  gradSpinBtn.classList.toggle('on', gradSpinning);
+};
+
+document.querySelectorAll('.ctrl-btn[data-orbit]').forEach(btn => {
+  btn.onclick = () => {
+    currentOrbitAngles = btn.dataset.orbit;
+    applyCameraToBoth(true);
+  };
+});
+
+trueScaleBtn.onclick = () => {
+  trueScale = !trueScale;
+  trueScaleBtn.classList.toggle('on', trueScale);
+  applyCameraToBoth(true);
+};
+
+syncCamBtn.onclick = () => {
+  syncCam = !syncCam;
+  syncCamBtn.classList.toggle('on', syncCam);
+};
+
+spinBtn.onclick = () => {
+  const on = !viewerL.hasAttribute('auto-rotate');
+  [viewerL, viewerR].forEach(v => on ? v.setAttribute('auto-rotate', '') : v.removeAttribute('auto-rotate'));
+  spinBtn.classList.toggle('on', on);
+};
+
+renderState();
+</script>
+</body>
+</html>
